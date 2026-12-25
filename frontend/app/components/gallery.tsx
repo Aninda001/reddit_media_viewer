@@ -10,6 +10,14 @@ import ReactPlayer from "react-player";
 import { useSwipeable } from "react-swipeable";
 import { Chip } from "primereact/chip";
 
+const hlsConfig = {
+    maxBufferLength: 8,
+    maxMaxBufferLength: 15,
+    backBufferLength: 0,
+    maxBufferSize: 15 * 1024 * 1024,
+    capLevelToPlayerSize: true,
+};
+
 interface Media {
     kind: string;
     srcs?: string[];
@@ -49,6 +57,8 @@ export default function Gallery() {
     } | null>(null);
     const [visible, setVisible] = useState(false);
     const playerRef = useRef<HTMLVideoElement | null>(null);
+    // Index into currentMedia.srcs: primary first, then fallbacks (e.g. Reddit's cached copy).
+    const [playerSrcIndex, setPlayerSrcIndex] = useState(0);
 
     // Track window width to calculate columns (replaces the ResizeObserver on a wrapper div)
     const [windowWidth, setWindowWidth] = useState(
@@ -58,12 +68,13 @@ export default function Gallery() {
     const getUrl = () => {
         let baseUrl =
             process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
+        const q = encodeURIComponent(search.query.trim());
         if (search.type === "search")
-            return `${baseUrl}/search?q=${search.query}&sort=${search.sort.toLowerCase()}&time=${search.time.toLowerCase()}`;
+            return `${baseUrl}/search?q=${q}&sort=${search.sort.toLowerCase()}&t=${search.time.toLowerCase()}`;
         else if (search.type === "user")
-            return `${baseUrl}/user/${search.query}/submitted?sort=${search.sort.toLowerCase()}`;
+            return `${baseUrl}/user/${q}/submitted?sort=${search.sort.toLowerCase()}`;
         else if (search.type === "subreddit")
-            return `${baseUrl}/r/${search.query}/${search.sort.toLowerCase()}?time=${search.time.toLowerCase()}`;
+            return `${baseUrl}/r/${q}/${search.sort.toLowerCase()}?t=${search.time.toLowerCase()}`;
         return baseUrl;
     };
 
@@ -144,7 +155,7 @@ export default function Gallery() {
     const rowVirtualizer = useWindowVirtualizer({
         count: rows.length,
         estimateSize: () => 350,
-        overscan: 5,
+        overscan: 1,
     });
 
     const virtualItems = rowVirtualizer.getVirtualItems();
@@ -259,6 +270,28 @@ export default function Gallery() {
                 : null,
         [selectedPostIndex, currentPost],
     );
+    const playerSrcs = currentMedia?.srcs ?? [];
+    const playerSrcsKey = playerSrcs.join("|");
+    const playerSrc =
+        playerSrcs[Math.min(playerSrcIndex, playerSrcs.length - 1)] || "";
+
+    // Switching posts/media starts at the primary source again.
+    useEffect(() => {
+        setPlayerSrcIndex(0);
+    }, [playerSrcsKey]);
+
+    const handlePlayerError = (e: unknown) => {
+        if (playerSrcIndex + 1 < playerSrcs.length) {
+            console.warn(
+                "Media source failed, trying fallback",
+                playerSrcs[playerSrcIndex],
+                e,
+            );
+            setPlayerSrcIndex(playerSrcIndex + 1);
+            return;
+        }
+        console.log(e);
+    };
 
     return (
         <>
@@ -377,17 +410,25 @@ export default function Gallery() {
                             ) : (
                                 <ReactPlayer
                                     ref={playerRef}
-                                    src={currentMedia?.srcs?.[0] || ""}
-                                    key={currentMedia?.srcs?.[0] || ""}
+                                    src={playerSrc}
+                                    poster={currentMedia?.poster || undefined}
+                                    key={`${playerSrcsKey}:${playerSrc}`}
+                                    playing={visible}
                                     controls={true}
                                     loop={true}
-                                    onCanPlayThrough={() => {
-                                        playerRef.current?.play();
+                                    preload="metadata"
+                                    playsInline={true}
+                                    config={{ hls: hlsConfig }}
+                                    onReady={() => {
+                                        if (!visible || !playerRef.current) return;
+                                        void playerRef.current.play().catch(() => {
+                                            // Mobile browsers can reject autoplay with sound.
+                                        });
                                     }}
                                     width="95%"
                                     height="100%"
                                     style={{ objectFit: "contain" }}
-                                    onError={(e) => console.log(e)}
+                                    onError={handlePlayerError}
                                 />
                             )}
                         </div>

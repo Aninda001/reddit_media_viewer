@@ -1,6 +1,5 @@
 import { Card } from "primereact/card";
 import { Avatar } from "primereact/avatar";
-import ReactPlayer from "react-player";
 import { Post } from "./gallery";
 
 export default function MediaCard({
@@ -35,6 +34,9 @@ export default function MediaCard({
         </div>
     );
 
+    const media = post.media?.[0];
+    const poster = media?.poster || "";
+
     return (
         <div className="card flex truncate justify-content-center">
             <Card
@@ -65,31 +67,39 @@ export default function MediaCard({
                     },
                 }}
             >
-                {post.media &&
-                    (post.media[0].kind === "image" ? (
+                {media &&
+                    (media.kind === "image" ? (
                         <img
                             alt="Card"
-                            src={
-                                post.media[0].srcs ? post.media[0].srcs[0] : ""
-                            }
+                            src={media.srcs ? media.srcs[0] : ""}
                             className="object-contain w-[100%] h-[300px] "
                             loading="lazy"
+                            decoding="async"
                         />
                     ) : (
-                        <ReactPlayer
-                            src={
-                                post.media[0].srcs ? post.media[0].srcs[0] : ""
-                            }
-                            controls={true}
-                            loop={true}
-                            width="100%"
-                            height="300px"
-                            preload="metadata"
-                            style={{ objectFit: "contain" }}
-                            onError={(e) =>
-                                console.log("Error loading video", e)
-                            }
-                        />
+                        <div className="relative h-[300px] w-full overflow-hidden bg-black">
+                            {poster ? (
+                                <img
+                                    alt=""
+                                    src={poster}
+                                    className="h-full w-full object-contain"
+                                    loading="lazy"
+                                    decoding="async"
+                                />
+                            ) : (
+                                <div className="flex h-full w-full items-center justify-center text-sm text-white/70">
+                                    Video
+                                </div>
+                            )}
+                            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-t from-black/30 via-transparent to-transparent">
+                                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-black/60 shadow-lg ring-1 ring-white/20 backdrop-blur-sm">
+                                    <i
+                                        className="pi pi-play-circle text-3xl text-white"
+                                        aria-hidden="true"
+                                    />
+                                </div>
+                            </div>
+                        </div>
                     ))}
             </Card>
         </div>

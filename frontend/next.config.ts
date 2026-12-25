@@ -3,6 +3,19 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
     /* config options here */
     allowedDevOrigins: ["127.0.0.1", "localhost", "0.0.0.0", "10.151.82.10"],
+    async headers() {
+        return [
+            {
+                source: "/(.*)",
+                headers: [
+                    {
+                        key: "Referrer-Policy",
+                        value: "no-referrer",
+                    },
+                ],
+            },
+        ];
+    },
     // async rewrites() {
     //     return [
     //         {
