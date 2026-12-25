@@ -41,3 +41,8 @@ yarn-error.log*
 next-env.d.ts
 
 tmp
+
+# local deployment secrets & Redlib binary
+redlib.env
+redlib
+redlib-x86_64-unknown-linux-gnu.tar.gz

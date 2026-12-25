@@ -1,0 +1,88 @@
+services:
+  redlib:
+    build:
+      context: .
+      dockerfile: redlib.Dockerfile
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - ./redlib.env
+    command: ["--port", "28080"]
+    expose:
+      - "28080"
+    healthcheck:
+      test:
+        ["CMD", "wget", "--spider", "-q", "--tries=1", "http://localhost:28080/settings"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Same Redlib binary with RedGifs proxying disabled: renders RedGifs posts as
+  # Reddit's own cached (silent) video, used by the backend as a playback
+  # fallback when RedGifs itself is unavailable.
+  redlib-cached:
+    build:
+      context: .
+      dockerfile: redlib.Dockerfile
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - ./redlib.env
+    environment:
+      REDLIB_ENABLE_REDGIFS: "off"
+    command: ["--port", "28080"]
+    expose:
+      - "28080"
+    healthcheck:
+      test:
+        ["CMD", "wget", "--spider", "-q", "--tries=1", "http://localhost:28080/settings"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    environment:
+      PORT: "8081"
+      REDLIB_INSTANCES: "http://redlib:28080"
+      REDLIB_CACHED_INSTANCES: "http://redlib-cached:28080"
+    ports:
+      - "127.0.0.1:8082:8081"
+    depends_on:
+      redlib:
+        condition: service_healthy
+      redlib-cached:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /api
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:3010:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+networks:
+  default:
+    external: true
+    name: podman-dualstack
